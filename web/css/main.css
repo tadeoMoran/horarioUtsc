@@ -297,27 +297,94 @@
   padding: 0;
 }
 
-/* Semana completa en pantallas anchas: una columna por día y una fila por tramo de horas
-   (las filas las arma horario.js), con subgrid para que cada día comparta las mismas filas. */
+/* Semana completa en pantallas anchas: un horario con eje de horas a la izquierda. Cada clase
+   se coloca con top y min-height calculados en horario.js, proporcionales a su duración. */
 .hu-semana {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: 3rem repeat(5, minmax(0, 1fr));
+  column-gap: 0.75rem;
 }
 
-.hu-semana__dia {
-  display: grid;
-  grid-row: 1 / -1;
-  grid-template-rows: subgrid;
+.hu-semana__cuerpo {
+  position: relative;
 }
 
+.hu-semana__fondo,
 .hu-semana__clases {
-  display: grid;
-  grid-row: 2 / -1;
-  grid-template-rows: subgrid;
+  position: absolute;
+  inset: 0;
+}
+
+.hu-semana__clases > li,
+.hu-semana__fondo > * {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+/* La tarjeta en uso (confirmación abierta, menú o foco) puede crecer más que su tramo: queda
+   encima de la siguiente, con sombra para que se lea como superpuesta. */
+.hu-semana__clases > li:focus-within,
+.hu-semana__clases > .hu-clase--confirmando {
+  z-index: 2;
+  box-shadow: 0 0.5rem 1.25rem rgba(11, 42, 91, 0.18);
+}
+
+.hu-semana__linea {
+  border-top: 1px solid rgba(11, 42, 91, 0.12);
+}
+
+.hu-semana__hora {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  font-size: 0.75rem;
+  color: var(--hu-gris-texto);
+  font-variant-numeric: tabular-nums;
+}
+
+.hu-semana__descanso {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--hu-borde);
+  border-radius: var(--bs-border-radius-sm);
+  font-size: 0.75rem;
+  color: var(--hu-gris-texto);
+  text-align: center;
+}
+
+.hu-semana__sin-clases {
+  grid-column: 1 / -1;
 }
 
 .hu-semana__vacio {
-  grid-row: 2;
+  position: absolute;
+  top: 0;
+}
+
+/* Tarjeta compacta: materia en dos líneas como máximo (el nombre completo va en el title) */
+.hu-semana .hu-clase__materia {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.hu-semana .hu-cupon__cabecera {
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+}
+
+.hu-semana .hu-clase__acciones {
+  margin-top: 0;
+  padding-top: 0.5rem;
+}
+
+/* Hueco de la vista semanal: una sola línea, alto proporcional como las clases */
+.hu-hueco-fila--compacta .hu-hueco {
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
 }
 
 /* Mensajes flotantes: siempre a la vista, sin tapar toda la pantalla */
@@ -333,6 +400,10 @@
 /* En la cuadrícula semanal las columnas son angostas: el aula va a la izquierda */
 .hu-semana .hu-clase__aula {
   text-align: start;
+}
+
+.hu-clase__aula .hu-sello {
+  margin-top: 0.25rem;
 }
 
 /* En pantallas táctiles los controles miden al menos 44 px */

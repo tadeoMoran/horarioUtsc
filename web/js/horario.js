@@ -20,6 +20,13 @@ const opcionCancelada = document.querySelector('#clase-estado option[value="canc
 const errorInicio = document.getElementById('clase-inicio-error');
 const errorFin = document.getElementById('clase-fin-error');
 const HUECO_MINIMO = 10; // minutos: huecos más cortos son solo el cambio de salón.
+// Vista semanal: la altura es proporcional a la duración. La escala se ajusta para que la clase
+// más corta quepa en una tarjeta compacta, dentro de estos límites (px por minuto).
+const PX_POR_MINUTO = { minimo: 2.5, maximo: 5 };
+const ALTO_TARJETA_COMPACTA = 170;
+const DESCANSO_LARGO = 120; // minutos sin clases en toda la semana que se comprimen en una franja
+const ALTO_DESCANSO = 40;
+const SEPARACION = 6;
 
 // `confirmando`: { id, accion: 'cancelar' | 'eliminar' } mientras una tarjeta pide confirmación.
 const estado = {
@@ -286,14 +293,21 @@ const bloqueAulaOSello = (clase) => {
   );
 };
 
-// La cabecera dice qué lugar ocupa la clase en su día («Clase 2 de 3»): el día ya se ve arriba.
-const tarjetaClase = (clase, indice, delMismoDia) =>
+// Aula en una línea, para la tarjeta compacta de la vista semanal.
+const aulaCompacta = (clase) =>
+  clase.estado === 'cancelada'
+    ? bloqueAulaOSello(clase)
+    : el('div', { clase: 'hu-carbon' }, icono('geo-alt'), ` ${clase.aula}`);
+
+// En la lista, la cabecera dice qué lugar ocupa la clase en su día («Clase 2 de 3»). En la vista
+// semanal (compacta) dice la hora: la posición en el eje ya dice el orden.
+const tarjetaClase = (clase, indice, delMismoDia, compacta = false) =>
   el(
     'li',
     {
       clase: `hu-cupon hu-clase hu-clase--${clase.estado}${
         estado.editandoId === clase.id ? ' hu-clase--editando' : ''
-      }`,
+      }${estado.confirmando?.id === clase.id ? ' hu-clase--confirmando' : ''}`,
       'data-clase-id': clase.id,
     },
     el(
@@ -306,23 +320,32 @@ const tarjetaClase = (clase, indice, delMismoDia) =>
           clase: `hu-punto hu-materia-${indiceColor(clase.materia, CANTIDAD_COLORES_MATERIA)}`,
           'aria-hidden': 'true',
         }),
-        `Clase ${indice + 1} de ${delMismoDia.length}`,
+        compacta
+          ? `${clase.hora_inicio} – ${clase.hora_fin}`
+          : `Clase ${indice + 1} de ${delMismoDia.length}`,
       ),
       etiquetaEstado(clase),
     ),
     el(
       'div',
-      { clase: 'd-flex gap-3 align-items-start flex-wrap p-3' },
+      { clase: `d-flex align-items-start flex-wrap ${compacta ? 'gap-2 p-2' : 'gap-3 p-3'}` },
       el(
         'div',
-        { clase: 'flex-grow-1' },
-        el('div', { clase: 'hu-carbon fs-5 hu-hora' }, `${clase.hora_inicio} – ${clase.hora_fin}`),
-        el('div', { clase: 'fw-semibold hu-clase__materia' }, clase.materia),
-        clase.docente
+        { clase: compacta ? 'w-100' : 'flex-grow-1' },
+        compacta
+          ? null
+          : el(
+              'div',
+              { clase: 'hu-carbon fs-5 hu-hora' },
+              `${clase.hora_inicio} – ${clase.hora_fin}`,
+            ),
+        el('div', { clase: 'fw-semibold hu-clase__materia', title: clase.materia }, clase.materia),
+        clase.docente && !compacta
           ? el('div', { clase: 'small text-secondary' }, icono('person'), ` ${clase.docente}`)
           : null,
+        compacta ? aulaCompacta(clase) : null,
       ),
-      bloqueAulaOSello(clase),
+      compacta ? null : bloqueAulaOSello(clase),
       el(
         'div',
         { clase: 'd-flex align-items-center gap-2 flex-wrap w-100 hu-clase__acciones' },
@@ -381,10 +404,10 @@ const huecosDelDia = (clases) =>
   });
 
 // Un hueco se puede llenar directo: abre «Agregar clase» con el día y las horas puestos.
-const tarjetaHueco = (hueco) =>
+const tarjetaHueco = (hueco, compacta = false) =>
   el(
     'li',
-    { clase: 'hu-hueco-fila' },
+    { clase: `hu-hueco-fila${compacta ? ' hu-hueco-fila--compacta' : ''}` },
     el(
       'button',
       {
@@ -399,15 +422,15 @@ const tarjetaHueco = (hueco) =>
   );
 
 // Clases y huecos del día, en orden de hora.
-const elementosDelDia = (clases) => {
+const elementosDelDia = (clases, compacta = false) => {
   const huecos = huecosDelDia(clases);
   return clases.flatMap((clase, i) => {
-    const tarjeta = tarjetaClase(clase, i, clases);
+    const tarjeta = tarjetaClase(clase, i, clases, compacta);
     const hueco = huecos.find((h) => h.inicio === clase.hora_fin);
     return hueco
       ? [
           { inicio: clase.hora_inicio, fin: clase.hora_fin, nodo: tarjeta },
-          { ...hueco, nodo: tarjetaHueco(hueco) },
+          { ...hueco, nodo: tarjetaHueco(hueco, compacta) },
         ]
       : [{ inicio: clase.hora_inicio, fin: clase.hora_fin, nodo: tarjeta }];
   });
@@ -428,18 +451,115 @@ const renderizarLista = () => {
   lista.replaceChildren(...elementosDelDia(clases).map((e) => e.nodo));
 };
 
-// En pantallas anchas se ve la semana completa en cinco columnas, alineadas por hora: cada
-// fila es un tramo entre dos horas en que empieza o termina alguna clase de la semana, así que
-// las 08:40 del lunes quedan a la misma altura que las del viernes.
-const renderizarSemana = () => {
-  const horas = [
-    ...new Set(
-      DIAS_VISIBLES.flatMap((dia) => delDia(dia).flatMap((c) => [c.hora_inicio, c.hora_fin])),
+// Eje de tiempo de la semana: de la primera hora en punto a la última, con los tramos largos sin
+// ninguna clase (más de DESCANSO_LARGO) comprimidos en una franja fija. `y(minuto)` da la posición.
+const ejeSemana = (clases) => {
+  const tramos = clases
+    .map((c) => [minutos(c.hora_inicio), minutos(c.hora_fin)])
+    .sort((a, b) => a[0] - b[0]);
+  const ocupados = [];
+  for (const [inicio, fin] of tramos) {
+    const ultimo = ocupados.at(-1);
+    if (ultimo && inicio <= ultimo[1]) ultimo[1] = Math.max(ultimo[1], fin);
+    else ocupados.push([inicio, fin]);
+  }
+  const inicio = Math.floor(ocupados[0][0] / 60) * 60;
+  const fin = Math.ceil(ocupados.at(-1)[1] / 60) * 60;
+  const descansos = ocupados
+    .slice(1)
+    .map(([desde], k) => [ocupados[k][1], desde])
+    .filter(([desde, hasta]) => hasta - desde >= DESCANSO_LARGO);
+  // Clases de menos de 20 min no cuentan para la escala (no caben en ningún caso).
+  const duraciones = tramos.map(([a, b]) => b - a).filter((d) => d >= 20);
+  const masCorta = duraciones.length ? Math.min(...duraciones) : 60;
+  const px = Math.min(
+    PX_POR_MINUTO.maximo,
+    Math.max(PX_POR_MINUTO.minimo, ALTO_TARJETA_COMPACTA / masCorta),
+  );
+  const y = (minuto) => {
+    let pos = (minuto - inicio) * px;
+    for (const [desde, hasta] of descansos) {
+      const dentro = Math.min(Math.max(minuto - desde, 0), hasta - desde);
+      pos -= dentro * px - (ALTO_DESCANSO * dentro) / (hasta - desde);
+    }
+    return pos;
+  };
+  const enDescanso = (minuto) =>
+    descansos.some(([desde, hasta]) => minuto > desde && minuto < hasta);
+  const horas = [];
+  for (let m = inicio; m <= fin; m += 60) if (!enDescanso(m)) horas.push(m);
+  return { y, alto: y(fin), horas, descansos };
+};
+
+const textoHora = (minuto) =>
+  `${String(Math.floor(minuto / 60)).padStart(2, '0')}:${String(minuto % 60).padStart(2, '0')}`;
+
+const posicionar = (nodo, arriba, alto) => {
+  nodo.style.top = `${arriba}px`;
+  nodo.style.minHeight = `${alto}px`;
+  return nodo;
+};
+
+// Líneas de cada hora y franjas de descanso, detrás de las tarjetas de un día.
+const fondoDia = (eje) =>
+  el(
+    'div',
+    { clase: 'hu-semana__fondo', 'aria-hidden': 'true' },
+    ...eje.horas.map((m) => posicionar(el('div', { clase: 'hu-semana__linea' }), eje.y(m), 0)),
+    ...eje.descansos.map(([desde, hasta]) =>
+      posicionar(
+        el(
+          'div',
+          { clase: 'hu-semana__descanso' },
+          `Sin clases ${textoHora(desde)} – ${textoHora(hasta)}`,
+        ),
+        eje.y(desde) + SEPARACION / 2,
+        ALTO_DESCANSO - SEPARACION,
+      ),
     ),
-  ].sort();
-  const fila = (hora) => horas.indexOf(hora) + 1;
-  semana.style.gridTemplateRows = `auto repeat(${Math.max(horas.length - 1, 1)}, auto)`;
+  );
+
+// En pantallas anchas se ve la semana completa como un horario: una columna por día, el eje de
+// horas a la izquierda y cada clase tan alta como dura, así que las 08:40 del lunes quedan a la
+// misma altura que las del viernes y los huecos se ven.
+const renderizarSemana = () => {
+  const todas = DIAS_VISIBLES.flatMap(delDia);
+  if (!todas.length) {
+    semana.replaceChildren(
+      el(
+        'p',
+        { clase: 'text-secondary py-4 hu-semana__sin-clases' },
+        'Este grupo todavía no tiene clases. Usa «Agregar clase» para empezar.',
+      ),
+    );
+    return;
+  }
+  const eje = ejeSemana(todas);
+  // Una clase muy corta al final puede necesitar más alto que el que le da el eje.
+  const alto = Math.max(
+    eje.alto,
+    ...todas.map((c) => eje.y(minutos(c.hora_inicio)) + ALTO_TARJETA_COMPACTA),
+  );
+  const cuerpo = (...hijos) => {
+    const nodo = el('div', { clase: 'hu-semana__cuerpo' }, ...hijos);
+    nodo.style.height = `${alto}px`;
+    return nodo;
+  };
+  // Un hueco que cae en una franja comprimida ya lo dice la franja («Sin clases …»).
+  const fueraDeDescanso = ({ inicio, fin }) =>
+    !eje.descansos.some(([desde, hasta]) => minutos(inicio) < hasta && minutos(fin) > desde);
+  const columnaHoras = el(
+    'div',
+    { clase: 'hu-semana__dia', 'aria-hidden': 'true' },
+    el('div', { clase: 'h6 mb-2 invisible' }, '·'),
+    cuerpo(
+      ...eje.horas.map((m) =>
+        posicionar(el('span', { clase: 'hu-semana__hora' }, textoHora(m)), eje.y(m), 0),
+      ),
+    ),
+  );
   semana.replaceChildren(
+    columnaHoras,
     ...DIAS_VISIBLES.map((dia) => {
       const clases = delDia(dia);
       const tituloId = `semana-dia-${dia}`;
@@ -452,16 +572,21 @@ const renderizarSemana = () => {
           DIAS[dia],
           el('span', { clase: 'ms-2 small text-secondary hu-contador' }, `(${clases.length})`),
         ),
-        clases.length
-          ? el(
-              'ul',
-              { clase: 'list-unstyled mb-0 hu-semana__clases' },
-              ...elementosDelDia(clases).map(({ inicio, fin, nodo }) => {
-                nodo.style.gridRow = `${fila(inicio)} / ${fila(fin)}`;
-                return nodo;
-              }),
-            )
-          : el('p', { clase: 'small text-secondary hu-semana__vacio' }, 'Sin clases'),
+        cuerpo(
+          fondoDia(eje),
+          clases.length
+            ? el(
+                'ul',
+                { clase: 'list-unstyled mb-0 hu-semana__clases' },
+                ...elementosDelDia(clases, true)
+                  .filter((e) => e.nodo.dataset.claseId || fueraDeDescanso(e))
+                  .map(({ inicio, fin, nodo }) => {
+                    const arriba = eje.y(minutos(inicio)) + SEPARACION / 2;
+                    return posicionar(nodo, arriba, eje.y(minutos(fin)) - arriba - SEPARACION / 2);
+                  }),
+              )
+            : el('p', { clase: 'small text-secondary hu-semana__vacio' }, 'Sin clases'),
+        ),
       );
     }),
   );
