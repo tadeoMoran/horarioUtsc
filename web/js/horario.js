@@ -111,10 +111,15 @@ const accionesNormales = (clase) => {
   ];
 };
 
+// Al responder «No», el foco vuelve al botón que abrió la pregunta.
 const cerrarConfirmacion = (clase) => {
+  const accion = estado.confirmando?.accion;
   estado.confirmando = null;
   renderizar();
-  enfocar(clase.id);
+  enfocar(
+    clase.id,
+    accion === 'cancelar' ? '[aria-label^="Cancelar clase"]' : '[aria-label^="Eliminar"]',
+  );
 };
 
 const botonNo = (clase) =>

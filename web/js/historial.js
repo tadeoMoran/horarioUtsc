@@ -16,6 +16,9 @@ const POR_PAGINA = 50;
 let grupoActual = null;
 let limpiandoPorCambioDeGrupo = false;
 let ultimoId = null; // Último cambio mostrado: «Ver cambios anteriores» pide los de antes.
+// Cada consulta lleva un número; una respuesta que llega después de otra consulta más nueva
+// (por ejemplo, al cambiar dos filtros seguidos) se descarta para no pisar lo que se ve.
+let consultaActual = 0;
 
 const legible = (campo, valor) => {
   if (valor === null || valor === undefined) return '—';
@@ -80,12 +83,15 @@ const llenarOpcionesAdministrador = async (grupoId) => {
 export const cargarHistorial = async (grupoId) => {
   const cambiaGrupo = grupoId !== grupoActual;
   grupoActual = grupoId;
+  consultaActual += 1;
+  const consulta = consultaActual;
   try {
     if (cambiaGrupo) {
       limpiandoPorCambioDeGrupo = true;
       formulario.reset(); // El evento `reset` se dispara de inmediato y se ignora.
       limpiandoPorCambioDeGrupo = false;
       await llenarOpcionesAdministrador(grupoId);
+      if (consulta !== consultaActual) return;
     }
     if (!rangoValido()) {
       cuerpo.replaceChildren(filaVacia('Corrige el rango de fechas para ver el historial.'));
@@ -95,7 +101,8 @@ export const cargarHistorial = async (grupoId) => {
     const filtros = filtrosActivos();
     cuerpo.replaceChildren(filaVacia('Cargando historial…'));
     const cambios = await api.historial(grupoId, filtros);
-    if (grupoId !== grupoActual) return; // Se cambió de grupo mientras llegaba la respuesta.
+    // Llegó tarde: ya hay una consulta más nueva o se cambió de grupo mientras esperaba.
+    if (consulta !== consultaActual || grupoId !== grupoActual) return;
     ultimoId = cambios.at(-1)?.id ?? null;
     actualizarBotonMas(cambios.length);
     const hayFiltros = Object.values(filtros).some(Boolean);
