@@ -1,4 +1,4 @@
-import { api, sesion } from './api.js';
+import { api, motivoSalida, sesion } from './api.js';
 
 const formulario = document.getElementById('login-formulario');
 const botonEnviar = document.getElementById('login-enviar');
@@ -33,4 +33,10 @@ const iniciarSesion = async (evento) => {
 };
 
 if (sesion.obtener()?.token) window.location.replace('panel.html');
+if (motivoSalida.tomar() === 'vencida') {
+  const aviso = document.getElementById('login-motivo');
+  aviso.textContent =
+    'Tu sesión venció. Vuelve a entrar: lo que estabas escribiendo se guardó y aparecerá en el panel.';
+  aviso.classList.remove('d-none');
+}
 formulario.addEventListener('submit', iniciarSesion);

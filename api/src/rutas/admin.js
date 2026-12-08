@@ -32,6 +32,12 @@ export const crearRutasAdmin = (contexto) => {
   );
   router.delete('/admin/clases/:id', validar({ params: esquemas.paramsId }), c.eliminarClase);
   router.post('/admin/avisos', validar({ body: esquemas.avisoNuevo }), c.publicarAviso);
+  router.patch(
+    '/admin/avisos/:id',
+    validar({ params: esquemas.paramsId, body: esquemas.avisoCambios }),
+    c.editarAviso,
+  );
+  router.delete('/admin/avisos/:id', validar({ params: esquemas.paramsId }), c.retirarAviso);
   router.get(
     '/admin/grupos/:id/historial',
     validar({ params: esquemas.paramsId, query: esquemas.consultaHistorial }),

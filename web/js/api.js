@@ -1,4 +1,41 @@
 const CLAVE_SESION = 'horarioutsc.sesion';
+const CLAVE_MOTIVO = 'horarioutsc.motivo-salida';
+const ESPERA_SERVIDOR_MS = 5000;
+
+// Render gratuito tarda en despertar: si una petición pasa de 5 s, se explica en pantalla.
+let pendientesLentas = 0;
+const avisoServidor = (visible) =>
+  document.getElementById('aviso-servidor')?.classList.toggle('d-none', !visible);
+
+const conAvisoDeEspera = async (promesa) => {
+  let lenta = false;
+  const temporizador = setTimeout(() => {
+    lenta = true;
+    pendientesLentas += 1;
+    avisoServidor(true);
+  }, ESPERA_SERVIDOR_MS);
+  try {
+    return await promesa;
+  } finally {
+    clearTimeout(temporizador);
+    if (lenta) {
+      pendientesLentas -= 1;
+      if (pendientesLentas === 0) avisoServidor(false);
+    }
+  }
+};
+
+// Por qué se regresó al login (se lee una sola vez).
+export const motivoSalida = {
+  tomar: () => {
+    const motivo = sessionStorage.getItem(CLAVE_MOTIVO);
+    sessionStorage.removeItem(CLAVE_MOTIVO);
+    return motivo;
+  },
+};
+
+// Antes de mandar al login por sesión vencida, cada pantalla guarda lo que se estaba escribiendo.
+export const EVENTO_SESION_VENCIDA = 'horarioutsc:sesion-vencida';
 
 export class ErrorApi extends Error {
   constructor(estado, mensaje, detalle = [], cuerpo = null) {
@@ -29,11 +66,13 @@ const solicitar = async (ruta, { metodo = 'GET', cuerpo, conSesion = true } = {}
 
   let respuesta;
   try {
-    respuesta = await fetch(`/api${ruta}`, {
-      method: metodo,
-      headers: encabezados,
-      body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
-    });
+    respuesta = await conAvisoDeEspera(
+      fetch(`/api${ruta}`, {
+        method: metodo,
+        headers: encabezados,
+        body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+      }),
+    );
   } catch {
     throw new ErrorApi(
       0,
@@ -45,6 +84,8 @@ const solicitar = async (ruta, { metodo = 'GET', cuerpo, conSesion = true } = {}
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) {
     if (respuesta.status === 401 && conSesion) {
+      window.dispatchEvent(new Event(EVENTO_SESION_VENCIDA));
+      sessionStorage.setItem(CLAVE_MOTIVO, 'vencida');
       sesion.borrar();
       window.location.replace('index.html');
     }
@@ -74,6 +115,9 @@ export const api = {
   eliminarClase: (id) => solicitar(`/admin/clases/${id}`, { metodo: 'DELETE' }),
   avisos: (grupoId) => solicitar(`/grupos/${grupoId}/avisos`, { conSesion: false }),
   publicarAviso: (aviso) => solicitar('/admin/avisos', { metodo: 'POST', cuerpo: aviso }),
+  editarAviso: (id, mensaje) =>
+    solicitar(`/admin/avisos/${id}`, { metodo: 'PATCH', cuerpo: { mensaje } }),
+  retirarAviso: (id) => solicitar(`/admin/avisos/${id}`, { metodo: 'DELETE' }),
   historial: (grupoId, filtros = {}) => {
     const consulta = new URLSearchParams(
       Object.entries(filtros).filter(([, valor]) => valor !== '' && valor != null),

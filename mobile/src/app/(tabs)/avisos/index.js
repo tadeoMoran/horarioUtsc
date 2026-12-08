@@ -90,13 +90,14 @@ export default function Avisos() {
           return (
             <View
               accessible
-              accessibilityLabel={`${sinLeer ? 'No leído. ' : ''}${tipo.texto}. ${item.mensaje}. ${formatearAntiguedad(item.fecha, ahora)}`}
+              accessibilityLabel={`${sinLeer ? 'No leído. ' : ''}${tipo.texto}. ${item.mensaje}. ${formatearAntiguedad(item.fecha, ahora)}${item.editado_en ? '. Editado' : ''}`}
             >
               <Cupon
                 izquierda={(sinLeer ? 'NUEVO · ' : '') + tipo.texto.toUpperCase()}
                 derecha={
                   <Text style={[tipografia.etiqueta, { color: c.cabeceraSecundario }]}>
                     {formatearAntiguedad(item.fecha, ahora).toUpperCase()}
+                    {item.editado_en ? ' · EDITADO' : ''}
                   </Text>
                 }
               >

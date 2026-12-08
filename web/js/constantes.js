@@ -24,11 +24,15 @@ export const ETIQUETAS_CAMPO = {
   creada: 'Clase creada',
   eliminada: 'Clase eliminada',
   materia: 'Materia',
+  docente: 'Docente',
   dia_semana: 'Día',
   hora_inicio: 'Hora de inicio',
   hora_fin: 'Hora de fin',
   aula: 'Aula',
   estado: 'Estado',
+  cancelada_hasta: 'Cancelada hasta',
+  aviso_editado: 'Aviso corregido',
+  aviso_retirado: 'Aviso retirado',
 };
 
 export const CANTIDAD_COLORES_MATERIA = 6;

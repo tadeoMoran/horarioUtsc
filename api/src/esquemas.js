@@ -3,6 +3,29 @@ import { z } from 'zod';
 const id = z.coerce.number().int().positive();
 const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Usa el formato HH:MM');
 const texto = (max) => z.string().trim().min(1).max(max);
+// Texto opcional que se puede borrar: '' o null quedan como null.
+const textoBorrable = (max) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .transform((v) => v || null);
+
+export const CAMPOS_HISTORIAL = [
+  'creada',
+  'eliminada',
+  'materia',
+  'docente',
+  'dia_semana',
+  'hora_inicio',
+  'hora_fin',
+  'aula',
+  'estado',
+  'cancelada_hasta',
+  'aviso_editado',
+  'aviso_retirado',
+];
 
 export const esquemas = {
   paramsId: z.object({ id }),
@@ -20,18 +43,8 @@ export const esquemas = {
       desde: z.iso.date().optional(),
       hasta: z.iso.date().optional(),
       administrador_id: id.optional(),
-      campo: z
-        .enum([
-          'creada',
-          'eliminada',
-          'materia',
-          'dia_semana',
-          'hora_inicio',
-          'hora_fin',
-          'aula',
-          'estado',
-        ])
-        .optional(),
+      campo: z.enum(CAMPOS_HISTORIAL).optional(),
+      antes: id.optional(),
     })
     .refine((q) => !q.desde || !q.hasta || q.desde <= q.hasta, {
       message: 'La fecha "desde" no puede ser posterior a "hasta"',
@@ -79,11 +92,14 @@ export const esquemas = {
   claseCambios: z
     .object({
       materia: texto(120),
+      docente: textoBorrable(120),
       dia_semana: z.number().int().min(1).max(7),
       hora_inicio: hora,
       hora_fin: hora,
       aula: texto(40),
       estado: z.enum(['normal', 'aula_cambiada', 'cancelada']),
+      // Solo con estado «cancelada»: último día cancelado. null = hasta nuevo aviso.
+      cancelada_hasta: z.iso.date().nullable(),
     })
     .partial()
     .refine((c) => Object.keys(c).length > 0, 'Indica al menos un campo a cambiar'),
@@ -94,4 +110,6 @@ export const esquemas = {
     tipo: z.enum(['cambio_aula', 'clase_cancelada', 'general']),
     mensaje: texto(500),
   }),
+
+  avisoCambios: z.object({ mensaje: texto(500) }),
 };

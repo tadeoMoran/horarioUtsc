@@ -23,6 +23,9 @@ export const manejarErrores = (error, _req, res, _next) => {
   if (error?.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'JSON mal formado' });
   }
+  if (error?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'La petición es demasiado grande' });
+  }
   console.error(error);
   return res.status(500).json({ error: 'Error interno del servidor' });
 };

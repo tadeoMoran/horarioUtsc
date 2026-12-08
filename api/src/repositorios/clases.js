@@ -1,7 +1,15 @@
+// Fecha de hoy en hora de Monterrey, igual que el historial.
+const HOY = "(now() AT TIME ZONE 'America/Monterrey')::date";
+// Una cancelación con fecha vence al terminar ese día: desde entonces la clase vuelve a ser normal.
+const VENCIDA = `(c.estado = 'cancelada' AND c.cancelada_hasta < ${HOY})`;
+
 const COLUMNAS = `c.id, c.grupo_id, c.dia_semana,
   to_char(c.hora_inicio, 'HH24:MI') AS hora_inicio,
   to_char(c.hora_fin, 'HH24:MI') AS hora_fin,
-  c.aula, c.estado, m.id AS materia_id, m.nombre AS materia, m.docente`;
+  c.aula,
+  CASE WHEN ${VENCIDA} THEN 'normal' ELSE c.estado::text END AS estado,
+  CASE WHEN ${VENCIDA} THEN NULL ELSE to_char(c.cancelada_hasta, 'YYYY-MM-DD') END AS cancelada_hasta,
+  m.id AS materia_id, m.nombre AS materia, c.docente`;
 
 export const listarPorGrupo = async (db, grupoId, dia) => {
   const { rows } = await db.query(
@@ -51,9 +59,9 @@ export const obtenerOCrearMateria = async (db, nombre, docente) => {
 
 export const insertar = async (db, c) => {
   const { rows } = await db.query(
-    `INSERT INTO clase (grupo_id, materia_id, dia_semana, hora_inicio, hora_fin, aula)
-     VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-    [c.grupoId, c.materiaId, c.dia, c.inicio, c.fin, c.aula],
+    `INSERT INTO clase (grupo_id, materia_id, dia_semana, hora_inicio, hora_fin, aula, docente)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+    [c.grupoId, c.materiaId, c.dia, c.inicio, c.fin, c.aula, c.docente ?? null],
   );
   return rows[0].id;
 };
@@ -61,8 +69,8 @@ export const insertar = async (db, c) => {
 export const actualizar = async (db, id, c) => {
   await db.query(
     `UPDATE clase SET materia_id = $2, dia_semana = $3, hora_inicio = $4, hora_fin = $5,
-       aula = $6, estado = $7 WHERE id = $1`,
-    [id, c.materiaId, c.dia, c.inicio, c.fin, c.aula, c.estado],
+       aula = $6, estado = $7, cancelada_hasta = $8, docente = $9 WHERE id = $1`,
+    [id, c.materiaId, c.dia, c.inicio, c.fin, c.aula, c.estado, c.canceladaHasta, c.docente],
   );
 };
 

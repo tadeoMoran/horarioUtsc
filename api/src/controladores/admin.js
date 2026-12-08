@@ -40,6 +40,15 @@ export const crearControladorAdmin = ({ db, config, notificar }) => ({
     res.status(201).json(await avisos.publicarAviso(db, notificar, req.admin.id, req.datos.body));
   },
 
+  editarAviso: async (req, res) => {
+    res.json(await avisos.editarAviso(db, req.admin.id, req.datos.params.id, req.datos.body));
+  },
+
+  retirarAviso: async (req, res) => {
+    await avisos.retirarAviso(db, req.admin.id, req.datos.params.id);
+    res.status(204).end();
+  },
+
   historialGrupo: async (req, res) => {
     const { id } = req.datos.params;
     await exigirAccesoGrupo(db, req.admin.id, id);

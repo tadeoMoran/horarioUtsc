@@ -58,7 +58,10 @@
         </div>
       </section>
 
-      <div id="panel-mensajes" aria-live="polite"></div>
+      <div id="aviso-servidor" class="alert alert-info d-none" role="status">
+        <i class="bi bi-hourglass-split" aria-hidden="true"></i> El servidor está despertando, puede
+        tardar hasta un minuto. No cierres la página.
+      </div>
 
       <ul class="nav nav-tabs" id="panel-pestanas" role="tablist">
         <li class="nav-item" role="presentation">
@@ -171,7 +174,7 @@
                   />
                   <div class="invalid-feedback">Escribe el nombre de la materia.</div>
                 </div>
-                <div class="col-12 col-md-6" data-solo-alta>
+                <div class="col-12 col-md-6">
                   <label for="clase-docente" class="form-label">Docente (opcional)</label>
                   <input
                     type="text"
@@ -228,7 +231,11 @@
                   <div class="invalid-feedback">Escribe el aula.</div>
                 </div>
               </div>
-              <div class="d-flex gap-2 mt-4">
+              <p class="form-text mt-3 mb-0">
+                <i class="bi bi-bell" aria-hidden="true"></i> Si cambias el aula, el día o las
+                horas, el grupo recibe una notificación al guardar.
+              </p>
+              <div class="d-flex gap-2 mt-3">
                 <button type="submit" class="btn btn-primary">Guardar</button>
                 <button type="button" id="horario-cancelar" class="btn btn-outline-secondary">
                   Cancelar
@@ -237,8 +244,11 @@
             </form>
           </div>
 
-          <ul id="horario-dias" class="nav nav-pills flex-wrap gap-1 mb-3"></ul>
-          <ul id="horario-lista" class="list-unstyled d-flex flex-column gap-2 mb-0"></ul>
+          <div class="d-lg-none">
+            <ul id="horario-dias" class="nav nav-pills flex-wrap gap-1 mb-3"></ul>
+            <ul id="horario-lista" class="list-unstyled d-flex flex-column gap-2 mb-0"></ul>
+          </div>
+          <div id="horario-semana" class="d-none d-lg-grid hu-semana"></div>
         </section>
 
         <section
@@ -252,14 +262,11 @@
             <div class="col-12 col-lg-5">
               <h2 class="h5 fw-bold mb-3">Publicar aviso</h2>
               <form id="avisos-formulario" novalidate>
-                <div class="mb-3">
-                  <label for="aviso-tipo" class="form-label">Tipo de aviso</label>
-                  <select id="aviso-tipo" name="tipo" class="form-select" required>
-                    <option value="cambio_aula">Cambio de aula</option>
-                    <option value="clase_cancelada">Clase cancelada</option>
-                    <option value="general">Aviso general</option>
-                  </select>
-                </div>
+                <p class="small text-secondary">
+                  ¿Cambio de aula o clase cancelada? Hazlo en la pestaña
+                  <strong>Horario</strong> con <strong>Editar</strong> o
+                  <strong>Cancelar clase</strong>: el aviso se envía solo.
+                </p>
                 <div class="mb-3">
                   <label for="aviso-clase" class="form-label">Clase afectada</label>
                   <select id="aviso-clase" name="clase_id" class="form-select"></select>
@@ -277,9 +284,30 @@
                   <div class="invalid-feedback">Escribe el mensaje del aviso.</div>
                   <div id="aviso-contador" class="form-text text-end hu-contador"></div>
                 </div>
-                <button type="submit" class="btn btn-primary">
+                <p id="aviso-destino" class="mb-2"></p>
+                <button type="submit" id="aviso-publicar" class="btn btn-primary">
                   <i class="bi bi-megaphone" aria-hidden="true"></i> Publicar aviso
                 </button>
+                <div
+                  id="aviso-confirmacion"
+                  class="hu-confirmacion d-none mt-2"
+                  role="group"
+                  aria-labelledby="aviso-confirmacion-texto"
+                >
+                  <p id="aviso-confirmacion-texto" class="mb-2"></p>
+                  <div class="d-flex gap-2">
+                    <button type="button" id="aviso-confirmar" class="btn btn-primary btn-sm">
+                      Sí, publicar
+                    </button>
+                    <button
+                      type="button"
+                      id="aviso-revisar"
+                      class="btn btn-outline-secondary btn-sm"
+                    >
+                      Revisar el mensaje
+                    </button>
+                  </div>
+                </div>
                 <p class="form-text mt-2 mb-0">
                   Los alumnos ven este aviso en la app. No es un aviso oficial de la escuela.
                 </p>
@@ -305,6 +333,7 @@
             <div class="col-6 col-md-3 col-lg-2">
               <label for="historial-desde" class="form-label">Desde</label>
               <input type="date" id="historial-desde" name="desde" class="form-control" />
+              <div class="invalid-feedback">Debe ser anterior o igual a «Hasta».</div>
             </div>
             <div class="col-6 col-md-3 col-lg-2">
               <label for="historial-hasta" class="form-label">Hasta</label>
@@ -347,8 +376,19 @@
               <tbody id="historial-cuerpo"></tbody>
             </table>
           </div>
+          <div class="text-center mt-3">
+            <button type="button" id="historial-mas" class="btn btn-outline-primary d-none">
+              <i class="bi bi-chevron-down" aria-hidden="true"></i> Ver cambios anteriores
+            </button>
+          </div>
         </section>
       </div>
     </main>
+
+    <div
+      id="panel-mensajes"
+      class="toast-container position-fixed bottom-0 end-0 p-3 hu-mensajes"
+      aria-live="polite"
+    ></div>
   </body>
 </html>

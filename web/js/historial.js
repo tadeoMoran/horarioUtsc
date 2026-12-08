@@ -1,26 +1,34 @@
 import { api } from './api.js';
 import { DIAS, ESTADOS, ETIQUETAS_CAMPO } from './constantes.js';
 import { el, formatearFecha } from './dom.js';
+import { fechaLarga } from './fechas.js';
 import { mostrarError } from './mensajes.js';
 
 const cuerpo = document.getElementById('historial-cuerpo');
 const formulario = document.getElementById('historial-filtros');
 const selectorAdministrador = document.getElementById('historial-administrador');
 const selectorCampo = document.getElementById('historial-campo');
+const campoDesde = document.getElementById('historial-desde');
+const campoHasta = document.getElementById('historial-hasta');
+const botonMas = document.getElementById('historial-mas');
+const POR_PAGINA = 50;
 
 let grupoActual = null;
 let limpiandoPorCambioDeGrupo = false;
+let ultimoId = null; // Último cambio mostrado: «Ver cambios anteriores» pide los de antes.
 
 const legible = (campo, valor) => {
   if (valor === null || valor === undefined) return '—';
   if (campo === 'dia_semana') return DIAS[valor] ?? valor;
   if (campo === 'estado') return ESTADOS[valor] ?? valor;
+  if (campo === 'cancelada_hasta') return fechaLarga(valor);
   return valor;
 };
 
 const describirCambio = (cambio) => {
   if (cambio.campo === 'creada') return legible(cambio.campo, cambio.valor_nuevo);
   if (cambio.campo === 'eliminada') return legible(cambio.campo, cambio.valor_anterior);
+  if (cambio.campo === 'aviso_retirado') return cambio.valor_anterior;
   return `${legible(cambio.campo, cambio.valor_anterior)} → ${legible(cambio.campo, cambio.valor_nuevo)}`;
 };
 
@@ -35,6 +43,18 @@ const fila = (cambio) =>
   );
 
 const filtrosActivos = () => Object.fromEntries(new FormData(formulario));
+
+// «Desde» no puede ser posterior a «Hasta»: se marca en el formulario y no se consulta.
+const rangoValido = () => {
+  const valido = !campoDesde.value || !campoHasta.value || campoDesde.value <= campoHasta.value;
+  campoDesde.classList.toggle('is-invalid', !valido);
+  campoDesde.setAttribute('aria-invalid', String(!valido));
+  return valido;
+};
+
+const actualizarBotonMas = (recibidos) => {
+  botonMas.classList.toggle('d-none', recibidos < POR_PAGINA);
+};
 
 const filaVacia = (mensaje) =>
   el('tr', {}, el('td', { colspan: '4', clase: 'text-secondary py-3' }, mensaje));
@@ -67,9 +87,17 @@ export const cargarHistorial = async (grupoId) => {
       limpiandoPorCambioDeGrupo = false;
       await llenarOpcionesAdministrador(grupoId);
     }
+    if (!rangoValido()) {
+      cuerpo.replaceChildren(filaVacia('Corrige el rango de fechas para ver el historial.'));
+      actualizarBotonMas(0);
+      return;
+    }
     const filtros = filtrosActivos();
+    cuerpo.replaceChildren(filaVacia('Cargando historial…'));
     const cambios = await api.historial(grupoId, filtros);
     if (grupoId !== grupoActual) return; // Se cambió de grupo mientras llegaba la respuesta.
+    ultimoId = cambios.at(-1)?.id ?? null;
+    actualizarBotonMas(cambios.length);
     const hayFiltros = Object.values(filtros).some(Boolean);
     cuerpo.replaceChildren(
       ...(cambios.length
@@ -87,6 +115,20 @@ export const cargarHistorial = async (grupoId) => {
   }
 };
 
+const verMas = async () => {
+  botonMas.disabled = true;
+  try {
+    const cambios = await api.historial(grupoActual, { ...filtrosActivos(), antes: ultimoId });
+    cuerpo.append(...cambios.map(fila));
+    ultimoId = cambios.at(-1)?.id ?? ultimoId;
+    actualizarBotonMas(cambios.length);
+  } catch (error) {
+    mostrarError(error);
+  } finally {
+    botonMas.disabled = false;
+  }
+};
+
 // Llamar cuando cambia el grupo: el historial se vuelve a pedir al abrir su pestaña.
 export const reiniciarHistorial = () => {
   grupoActual = null;
@@ -96,6 +138,7 @@ export const iniciarHistorial = () => {
   llenarOpcionesCampo();
   const recargar = () => cargarHistorial(grupoActual);
   formulario.addEventListener('change', recargar);
+  botonMas.addEventListener('click', verMas);
   // `reset` limpia los campos después del evento, así que se recarga en el siguiente ciclo.
   formulario.addEventListener('reset', () => {
     if (!limpiandoPorCambioDeGrupo) setTimeout(recargar);

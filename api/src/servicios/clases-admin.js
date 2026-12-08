@@ -37,6 +37,7 @@ export const crearClase = async (db, adminId, datos) => {
       inicio: datos.hora_inicio,
       fin: datos.hora_fin,
       aula: datos.aula,
+      docente: datos.docente,
     });
     await historial.registrar(tx, {
       grupoId: datos.grupo_id,
@@ -52,16 +53,31 @@ export const crearClase = async (db, adminId, datos) => {
 
 const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 
+// Hoy en Monterrey como AAAA-MM-DD; las fechas AAAA-MM-DD se comparan bien como texto.
+export const hoyLocal = (ahora = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Monterrey' }).format(ahora);
+
+// «martes 15 de diciembre» a partir de AAAA-MM-DD (sin depender de la zona del servidor).
+export const fechaLarga = (iso) => {
+  const fecha = new Date(`${iso}T12:00:00Z`);
+  const parte = (opciones) =>
+    new Intl.DateTimeFormat('es-MX', { ...opciones, timeZone: 'UTC' }).format(fecha);
+  return `${parte({ weekday: 'long' })} ${fecha.getUTCDate()} de ${parte({ month: 'long' })}`;
+};
+
 // Decide si un cambio merece avisar al grupo y con qué texto. Si cambian varias cosas a la vez
 // se manda un solo aviso, el más importante: cancelación > restablecida > aula > horario.
 export const avisoPorCambio = (actual, nuevo) => {
   const dia = DIAS[nuevo.dia_semana - 1];
   const materia = nuevo.materia;
   if (nuevo.estado === 'cancelada' && actual.estado !== 'cancelada') {
+    const horas = `(${actual.hora_inicio}-${actual.hora_fin})`;
     return {
       tipo: 'clase_cancelada',
       titulo: 'Clase cancelada',
-      mensaje: `Se cancela ${materia} del ${dia} (${actual.hora_inicio}-${actual.hora_fin}).`,
+      mensaje: nuevo.cancelada_hasta
+        ? `Se cancela ${materia} del ${fechaLarga(nuevo.cancelada_hasta)} ${horas}. Las semanas siguientes la clase es normal.`
+        : `Se cancela ${materia} del ${dia} ${horas} hasta nuevo aviso.`,
     };
   }
   if (actual.estado === 'cancelada' && nuevo.estado === 'normal') {
@@ -93,6 +109,17 @@ export const avisoPorCambio = (actual, nuevo) => {
   return null;
 };
 
+const CAMPOS_CON_HISTORIAL = [
+  'materia',
+  'docente',
+  'dia_semana',
+  'hora_inicio',
+  'hora_fin',
+  'aula',
+  'estado',
+  'cancelada_hasta',
+];
+
 export const actualizarClase = async (db, notificar, adminId, claseId, cambios) => {
   const actual = await clases.buscarPorId(db, claseId);
   if (!actual) throw new ErrorHttp(404, 'Clase no encontrada');
@@ -104,12 +131,22 @@ export const actualizarClase = async (db, notificar, adminId, claseId, cambios) 
     hora_inicio: cambios.hora_inicio ?? actual.hora_inicio,
     hora_fin: cambios.hora_fin ?? actual.hora_fin,
     aula: cambios.aula ?? actual.aula,
+    docente: cambios.docente === undefined ? actual.docente : cambios.docente,
   };
   const aulaCambio = nuevo.aula !== actual.aula;
   // Cambiar el aula marca la clase como cambiada, salvo que el administrador indique otro estado
   // o la clase ya esté cancelada.
   nuevo.estado =
     cambios.estado ?? (aulaCambio && actual.estado === 'normal' ? 'aula_cambiada' : actual.estado);
+  // La fecha límite solo existe mientras la clase está cancelada.
+  nuevo.cancelada_hasta = null;
+  if (nuevo.estado === 'cancelada') {
+    nuevo.cancelada_hasta =
+      cambios.cancelada_hasta === undefined ? actual.cancelada_hasta : cambios.cancelada_hasta;
+  }
+  if (nuevo.cancelada_hasta && nuevo.cancelada_hasta < hoyLocal()) {
+    throw new ErrorHttp(400, 'La fecha de la cancelación ya pasó');
+  }
 
   exigirRangoValido(nuevo.hora_inicio, nuevo.hora_fin);
   const cambioHorario = ['dia_semana', 'hora_inicio', 'hora_fin'].some(
@@ -140,16 +177,18 @@ export const actualizarClase = async (db, notificar, adminId, claseId, cambios) 
       fin: nuevo.hora_fin,
       aula: nuevo.aula,
       estado: nuevo.estado,
+      canceladaHasta: nuevo.cancelada_hasta,
+      docente: nuevo.docente,
     });
-    for (const campo of ['materia', 'dia_semana', 'hora_inicio', 'hora_fin', 'aula', 'estado']) {
+    for (const campo of CAMPOS_CON_HISTORIAL) {
       if (nuevo[campo] === actual[campo]) continue;
       await historial.registrar(tx, {
         grupoId: actual.grupo_id,
         claseId,
         administradorId: adminId,
         campo,
-        anterior: String(actual[campo]),
-        nuevo: String(nuevo[campo]),
+        anterior: actual[campo] == null ? null : String(actual[campo]),
+        nuevo: nuevo[campo] == null ? null : String(nuevo[campo]),
       });
     }
     // El aviso se guarda en la misma transacción que el cambio: o quedan los dos o ninguno.

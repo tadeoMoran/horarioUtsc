@@ -113,7 +113,8 @@ export const cancelarTodosLosRecordatorios = async () => {
 };
 
 // Cuando el horario cambia en el servidor, los recordatorios se ajustan solos:
-// se quitan los de clases eliminadas o canceladas y se reprograman los de clases movidas.
+// se quitan los de clases eliminadas o canceladas hasta nuevo aviso y se reprograman los de
+// clases movidas. Una cancelación de un solo día conserva el recordatorio de las demás semanas.
 export const sincronizarRecordatorios = async (clases) => {
   if (!notificaciones()) return;
   const todos = await leerTodos();
@@ -121,7 +122,7 @@ export const sincronizarRecordatorios = async (clases) => {
 
   for (const [claseId, guardado] of Object.entries(todos)) {
     const clase = clases.find((c) => String(c.id) === claseId);
-    if (!clase || clase.estado === 'cancelada') {
+    if (!clase || (clase.estado === 'cancelada' && !clase.cancelada_hasta)) {
       await cancelar(guardado.id);
       delete todos[claseId];
       cambio = true;

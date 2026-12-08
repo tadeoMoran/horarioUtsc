@@ -2,8 +2,11 @@ import {
   agruparPorCarrera,
   agruparPorDia,
   clasesDelDia,
+  estadoVigente,
+  fechaIso,
   idsEnCurso,
   situacionDelDia,
+  textoCancelacion,
 } from '../horario';
 import {
   aMinutos,
@@ -129,5 +132,30 @@ describe('grupos por carrera', () => {
 
   test('sin grupos no hay carreras', () => {
     expect(agruparPorCarrera([])).toEqual([]);
+  });
+});
+
+describe('cancelación por fecha', () => {
+  const cancelada = (hasta) => ({
+    ...clase(9, '07:00', '08:40', 'cancelada'),
+    cancelada_hasta: hasta,
+  });
+
+  test('la fecha local se escribe como AAAA-MM-DD', () => {
+    expect(fechaIso(new Date(2026, 11, 9))).toBe('2026-12-09');
+  });
+
+  test('una cancelación vencida vuelve a ser normal y una vigente se respeta', () => {
+    expect(estadoVigente(cancelada('2026-12-08'), '2026-12-09')).toMatchObject({
+      estado: 'normal',
+      cancelada_hasta: null,
+    });
+    expect(estadoVigente(cancelada('2026-12-09'), '2026-12-09').estado).toBe('cancelada');
+    expect(estadoVigente(cancelada(null), '2030-01-01').estado).toBe('cancelada');
+  });
+
+  test('explica hasta cuándo dura la cancelación', () => {
+    expect(textoCancelacion(cancelada('2026-12-09'))).toBe('Solo el miércoles, 9 de diciembre');
+    expect(textoCancelacion(cancelada(null))).toBe('Hasta nuevo aviso');
   });
 });

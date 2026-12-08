@@ -167,7 +167,7 @@
   padding: 0.0625rem 0.5rem;
   border: 1px solid transparent;
   border-radius: var(--bs-border-radius-sm);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -207,4 +207,54 @@
 .hu-tabla-previa {
   max-height: 20rem;
   overflow: auto;
+}
+
+/* Confirmaciones dentro de una tarjeta o formulario: dicen qué pasará antes de hacerlo */
+.hu-confirmacion {
+  padding: 0.75rem;
+  background: #f4f6fa;
+  border-left: 3px solid var(--hu-tinta);
+  border-radius: var(--bs-border-radius-sm);
+}
+
+.hu-confirmacion fieldset {
+  border: 0;
+  padding: 0;
+}
+
+/* Semana completa en pantallas anchas: una columna por día */
+.hu-semana {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+/* Mensajes flotantes: siempre a la vista, sin tapar toda la pantalla */
+.hu-mensajes {
+  z-index: 1090;
+  width: min(100%, 28rem);
+}
+
+.hu-clase__aula {
+  text-align: end;
+}
+
+/* En la cuadrícula semanal las columnas son angostas: aula a la izquierda y botones en
+   dos columnas (Editar | Eliminar arriba, Cancelar o Restablecer a todo lo ancho). */
+.hu-semana .hu-clase__aula {
+  text-align: start;
+}
+
+.hu-semana .hu-clase__acciones {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+}
+
+.hu-semana .hu-clase__acciones > .btn:nth-child(2) {
+  grid-column: 1 / -1;
+  order: 3;
+}
+
+.hu-semana .hu-clase__acciones > .hu-confirmacion {
+  grid-column: 1 / -1;
 }

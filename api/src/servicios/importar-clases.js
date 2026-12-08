@@ -70,6 +70,7 @@ export const importarClases = async (db, adminId, { grupo_id, filas, solo_valida
         inicio: fila.hora_inicio,
         fin: fila.hora_fin,
         aula: fila.aula,
+        docente: fila.docente,
       });
       await historial.registrar(tx, {
         grupoId: grupo_id,

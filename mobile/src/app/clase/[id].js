@@ -12,7 +12,7 @@ import { useRecordatorio } from '@/hooks/useRecordatorio';
 import { horariosService } from '@/servicios/horariosService';
 import { useColores } from '@/tema/colores';
 import { espacio, tipografia } from '@/tema/tipografia';
-import { etiquetaGrupo } from '@/utilidades/horario';
+import { etiquetaGrupo, textoCancelacion } from '@/utilidades/horario';
 import { DIAS } from '@/utilidades/tiempo';
 
 export default function DetalleClase() {
@@ -69,7 +69,14 @@ export default function DetalleClase() {
               {clase.materia}
             </Text>
           </View>
-          {cancelada && <Sello texto="CANCELADA" />}
+          {cancelada && (
+            <View style={estilos.cancelacion}>
+              <Sello texto="CANCELADA" />
+              <Text style={[tipografia.detalle, { color: c.textoSecundario }]}>
+                {textoCancelacion(clase)}
+              </Text>
+            </View>
+          )}
           <View style={estilos.fila}>
             <CampoCupon etiqueta="DÍA" valor={DIAS[clase.dia_semana]} />
             <CampoCupon
@@ -121,4 +128,5 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', gap: espacio.l },
   tachada: { textDecorationLine: 'line-through' },
   accion: { gap: espacio.s },
+  cancelacion: { gap: espacio.s, alignItems: 'flex-start' },
 });

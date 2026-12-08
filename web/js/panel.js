@@ -1,10 +1,10 @@
 import { api, sesion } from './api.js';
-import { llenarClases, cargarAvisos, iniciarAvisos } from './avisos.js';
+import * as avisos from './avisos.js';
 import { el } from './dom.js';
 import { cargarHistorial, iniciarHistorial, reiniciarHistorial } from './historial.js';
-import { alActualizarClases, cargarHorario, iniciarHorario } from './horario.js';
+import * as horario from './horario.js';
 import { iniciarImportacion, reiniciarImportacion } from './importar.js';
-import { mostrarError } from './mensajes.js';
+import { mostrarError, mostrarMensaje } from './mensajes.js';
 
 const selectorGrupo = document.getElementById('panel-grupo');
 const nombreAdmin = document.getElementById('panel-admin');
@@ -41,7 +41,7 @@ const llenarGrupos = (carreras, carreraId) => {
 const cargarGrupo = async (grupoId) => {
   // El historial se limpia al cambiar de grupo; si su pestaña está abierta, se vuelve a pedir.
   reiniciarHistorial();
-  const tareas = [cargarHorario(grupoId), cargarAvisos(grupoId)];
+  const tareas = [horario.cargarHorario(grupoId), avisos.cargarAvisos(grupoId)];
   if (pestanaHistorial.classList.contains('active')) tareas.push(cargarHistorial(grupoId));
   await Promise.all(tareas);
 };
@@ -59,14 +59,14 @@ const iniciar = async () => {
     window.location.replace('index.html');
   });
 
-  iniciarHorario();
-  iniciarAvisos();
+  horario.iniciarHorario();
+  avisos.iniciarAvisos();
   iniciarHistorial();
   iniciarImportacion({
     obtenerGrupoId: () => Number(selectorGrupo.value),
-    alImportar: () => cargarHorario(Number(selectorGrupo.value)),
+    alImportar: () => horario.cargarHorario(Number(selectorGrupo.value)),
   });
-  alActualizarClases(llenarClases);
+  horario.alActualizarClases(avisos.llenarClases);
 
   try {
     const grupos = await api.misGrupos();
@@ -80,23 +80,50 @@ const iniciar = async () => {
     selectorCarrera.replaceChildren(
       ...carreras.map(({ id, nombre }) => el('option', { value: id }, nombre)),
     );
-    selectorCarrera.value = String(grupos[0].carrera_id);
-    llenarGrupos(carreras, Number(selectorCarrera.value));
+    // Si la sesión venció con un formulario a medias, se vuelve a abrir el grupo de ese borrador.
+    const grupoBorrador = grupos.find(
+      (g) => g.id === (horario.grupoDelBorrador() ?? avisos.grupoDelBorrador()),
+    );
+    const inicial = grupoBorrador ?? grupos[0];
+    selectorCarrera.value = String(inicial.carrera_id);
+    llenarGrupos(carreras, inicial.carrera_id);
+    selectorGrupo.value = String(inicial.id);
 
-    selectorCarrera.addEventListener('change', () => {
-      llenarGrupos(carreras, Number(selectorCarrera.value));
+    // Cambiar de grupo cierra los formularios: si hay algo escrito, se pregunta antes.
+    let seleccionPrevia = { carrera: selectorCarrera.value, grupo: selectorGrupo.value };
+    const confirmarCambio = () => {
+      if (!horario.hayCambiosSinGuardar() && !avisos.hayCambiosSinGuardar()) return true;
+      return window.confirm(
+        'Tienes un formulario sin guardar. Si cambias de grupo se perderá lo que escribiste. ¿Cambiar de todos modos?',
+      );
+    };
+    const alCambiarSeleccion = (cambioCarrera) => {
+      if (!confirmarCambio()) {
+        selectorCarrera.value = seleccionPrevia.carrera;
+        llenarGrupos(carreras, Number(seleccionPrevia.carrera));
+        selectorGrupo.value = seleccionPrevia.grupo;
+        return;
+      }
+      if (cambioCarrera) llenarGrupos(carreras, Number(selectorCarrera.value));
+      seleccionPrevia = { carrera: selectorCarrera.value, grupo: selectorGrupo.value };
       reiniciarImportacion();
       cargarGrupo(Number(selectorGrupo.value));
-    });
-    selectorGrupo.addEventListener('change', () => {
-      reiniciarImportacion();
-      cargarGrupo(Number(selectorGrupo.value));
-    });
+    };
+    selectorCarrera.addEventListener('change', () => alCambiarSeleccion(true));
+    selectorGrupo.addEventListener('change', () => alCambiarSeleccion(false));
     // El historial puede ser largo: solo se pide cuando se abre su pestaña.
     pestanaHistorial.addEventListener('shown.bs.tab', () =>
       cargarHistorial(Number(selectorGrupo.value)),
     );
     await cargarGrupo(Number(selectorGrupo.value));
+    const recuperoClase = horario.restaurarBorrador();
+    const recuperoAviso = avisos.restaurarBorrador();
+    if (recuperoClase || recuperoAviso) {
+      mostrarMensaje(
+        'Recuperamos lo que estabas escribiendo antes de que venciera la sesión.',
+        'info',
+      );
+    }
   } catch (error) {
     mostrarError(error);
   }

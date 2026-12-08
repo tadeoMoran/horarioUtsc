@@ -1,4 +1,4 @@
-import { aMinutos } from './tiempo';
+import { aMinutos, formatearFechaLarga } from './tiempo';
 
 export const clasesDelDia = (clases, dia) =>
   clases
@@ -57,4 +57,24 @@ export const agruparPorCarrera = (grupos) => {
     );
   }
   return [...porCarrera.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+};
+
+// AAAA-MM-DD de una fecha en la hora del teléfono.
+export const fechaIso = (fecha) =>
+  `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(
+    fecha.getDate(),
+  ).padStart(2, '0')}`;
+
+// Una cancelación con fecha deja de valer al día siguiente, aunque el horario guardado sea viejo.
+export const estadoVigente = (clase, hoyIso) =>
+  clase.estado === 'cancelada' && clase.cancelada_hasta && clase.cancelada_hasta < hoyIso
+    ? { ...clase, estado: 'normal', cancelada_hasta: null }
+    : clase;
+
+// «Solo el miércoles, 9 de diciembre» o «Hasta nuevo aviso».
+export const textoCancelacion = (clase) => {
+  if (!clase.cancelada_hasta) return 'Hasta nuevo aviso';
+  const [anio, mes, dia] = clase.cancelada_hasta.split('-').map(Number);
+  const fecha = formatearFechaLarga(new Date(anio, mes - 1, dia));
+  return `Solo el ${fecha.charAt(0).toLowerCase()}${fecha.slice(1)}`;
 };

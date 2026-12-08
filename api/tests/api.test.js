@@ -334,3 +334,160 @@ describe('importación de clases', () => {
     expect((await request(app).post('/api/admin/clases/importar').send({})).status).toBe(401);
   });
 });
+
+describe('docente por clase', () => {
+  test('cada clase guarda su docente y se puede corregir o borrar', async () => {
+    const crear = (dia, docente) =>
+      request(app)
+        .post('/api/admin/clases')
+        .set(auth())
+        .send({ ...claseBase, materia: 'Redes', dia_semana: dia, docente });
+    const lunes = await crear(1, 'Docente Uno');
+    const jueves = await crear(4, 'Docente Dos');
+    expect(lunes.body.docente).toBe('Docente Uno');
+    expect(jueves.body.docente).toBe('Docente Dos');
+
+    const corregir = await request(app)
+      .patch(`/api/admin/clases/${lunes.body.id}`)
+      .set(auth())
+      .send({ docente: 'Docente Tres' });
+    expect(corregir.body.docente).toBe('Docente Tres');
+    // La otra clase de la misma materia no cambia.
+    expect((await request(app).get(`/api/clases/${jueves.body.id}`)).body.docente).toBe(
+      'Docente Dos',
+    );
+
+    const borrar = await request(app)
+      .patch(`/api/admin/clases/${lunes.body.id}`)
+      .set(auth())
+      .send({ docente: '' });
+    expect(borrar.body.docente).toBeNull();
+
+    const historial = await request(app)
+      .get('/api/admin/grupos/1/historial?campo=docente')
+      .set(auth());
+    expect(historial.body[0]).toMatchObject({
+      valor_anterior: 'Docente Tres',
+      valor_nuevo: null,
+    });
+  });
+});
+
+describe('cancelación por fecha', () => {
+  let claseId;
+
+  beforeAll(async () => {
+    const res = await request(app)
+      .post('/api/admin/clases')
+      .set(auth())
+      .send({ ...claseBase, materia: 'Ética', dia_semana: 3, aula: 'Aula 2' });
+    claseId = res.body.id;
+  });
+
+  const cancelar = (cuerpo) =>
+    request(app).patch(`/api/admin/clases/${claseId}`).set(auth()).send(cuerpo);
+
+  test('cancela solo hasta una fecha y avisa con esa fecha', async () => {
+    const res = await cancelar({ estado: 'cancelada', cancelada_hasta: '2999-12-31' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ estado: 'cancelada', cancelada_hasta: '2999-12-31' });
+
+    const avisos = await request(app).get('/api/grupos/1/avisos');
+    expect(avisos.body[0].mensaje).toMatch(/31 de diciembre/);
+    expect(avisos.body[0].mensaje).toMatch(/semanas siguientes/);
+  });
+
+  test('pasada la fecha la clase vuelve a ser normal', async () => {
+    await db.query("UPDATE clase SET cancelada_hasta = '2000-01-01' WHERE id = $1", [claseId]);
+    const horario = await request(app).get('/api/grupos/1/horario?dia=3');
+    const clase = horario.body.clases.find((c) => c.id === claseId);
+    expect(clase).toMatchObject({ estado: 'normal', cancelada_hasta: null });
+  });
+
+  test('rechaza fechas pasadas y limpia la fecha al restablecer', async () => {
+    expect((await cancelar({ estado: 'cancelada', cancelada_hasta: '2000-01-01' })).status).toBe(
+      400,
+    );
+    expect((await cancelar({ estado: 'cancelada', cancelada_hasta: 'mañana' })).status).toBe(400);
+
+    const indefinida = await cancelar({ estado: 'cancelada', cancelada_hasta: null });
+    expect(indefinida.body).toMatchObject({ estado: 'cancelada', cancelada_hasta: null });
+    const avisos = await request(app).get('/api/grupos/1/avisos');
+    expect(avisos.body[0].mensaje).toMatch(/hasta nuevo aviso/);
+
+    await cancelar({ estado: 'cancelada', cancelada_hasta: '2999-12-31' });
+    const restablecida = await cancelar({ estado: 'normal' });
+    expect(restablecida.body).toMatchObject({ estado: 'normal', cancelada_hasta: null });
+  });
+});
+
+describe('corregir y retirar avisos', () => {
+  let avisoId;
+
+  beforeAll(async () => {
+    const res = await request(app)
+      .post('/api/admin/avisos')
+      .set(auth())
+      .send({ grupo_id: 1, tipo: 'general', mensaje: 'Mañana hay junta a las 9.' });
+    avisoId = res.body.id;
+  });
+
+  test('corrige el texto, lo marca como editado y lo deja en el historial', async () => {
+    const res = await request(app)
+      .patch(`/api/admin/avisos/${avisoId}`)
+      .set(auth())
+      .send({ mensaje: 'Mañana hay junta a las 10.' });
+    expect(res.status).toBe(200);
+    expect(res.body.mensaje).toBe('Mañana hay junta a las 10.');
+    expect(res.body.editado_en).not.toBeNull();
+
+    const historial = await request(app)
+      .get('/api/admin/grupos/1/historial?campo=aviso_editado')
+      .set(auth());
+    expect(historial.body[0]).toMatchObject({
+      valor_anterior: 'Mañana hay junta a las 9.',
+      valor_nuevo: 'Mañana hay junta a las 10.',
+    });
+  });
+
+  test('retira el aviso de la lista pública', async () => {
+    expect((await request(app).delete(`/api/admin/avisos/${avisoId}`).set(auth())).status).toBe(
+      204,
+    );
+    const lista = await request(app).get('/api/grupos/1/avisos');
+    expect(lista.body.some((a) => a.id === avisoId)).toBe(false);
+
+    const historial = await request(app)
+      .get('/api/admin/grupos/1/historial?campo=aviso_retirado')
+      .set(auth());
+    expect(historial.body[0].valor_anterior).toBe('Mañana hay junta a las 10.');
+  });
+
+  test('404 si no existe, 403 si es de otro grupo y 400 sin mensaje', async () => {
+    expect(
+      (await request(app).patch('/api/admin/avisos/9999').set(auth()).send({ mensaje: 'x' }))
+        .status,
+    ).toBe(404);
+    const { rows } = await db.query(
+      "INSERT INTO aviso (grupo_id, administrador_id, tipo, mensaje) VALUES (2, 1, 'general', 'Ajeno') RETURNING id",
+    );
+    expect((await request(app).delete(`/api/admin/avisos/${rows[0].id}`).set(auth())).status).toBe(
+      403,
+    );
+    expect(
+      (await request(app).patch(`/api/admin/avisos/${rows[0].id}`).set(auth()).send({})).status,
+    ).toBe(400);
+  });
+});
+
+describe('historial por páginas', () => {
+  test('`antes` devuelve los cambios anteriores al último que se vio', async () => {
+    const consulta = (query) =>
+      request(app).get(`/api/admin/grupos/1/historial${query}`).set(auth());
+    const primera = await consulta('?limite=2');
+    expect(primera.body).toHaveLength(2);
+    const siguiente = await consulta(`?limite=2&antes=${primera.body[1].id}`);
+    expect(siguiente.body).toHaveLength(2);
+    expect(siguiente.body.every((h) => h.id < primera.body[1].id)).toBe(true);
+  });
+});
