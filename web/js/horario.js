@@ -151,9 +151,13 @@ const confirmacionEliminar = (clase) =>
   );
 
 // Cancelar avisa al grupo, así que se confirma diciendo a quién y por cuánto tiempo.
+// La tarjeta se dibuja dos veces (lista y semana): cada copia necesita su propio grupo de radios,
+// o la copia oculta se queda con la opción marcada.
+let confirmacionesCreadas = 0;
 const confirmacionCancelar = (clase) => {
   const fecha = proximaFecha(clase.dia_semana);
-  const nombre = `cancelar-${clase.id}`;
+  confirmacionesCreadas += 1;
+  const nombre = `cancelar-${clase.id}-${confirmacionesCreadas}`;
   const opcion = (valor, texto, marcada) => {
     const id = `${nombre}-${valor}`;
     return el(
@@ -194,7 +198,7 @@ const confirmacionCancelar = (clase) => {
           type: 'button',
           clase: 'btn btn-sm btn-danger',
           onclick: () => {
-            const elegida = caja.querySelector(`input[name="${nombre}"]:checked`).value;
+            const elegida = caja.querySelector(`input[name="${nombre}"]:checked`)?.value ?? 'fecha';
             cambiarEstado(clase, {
               estado: 'cancelada',
               cancelada_hasta: elegida === 'fecha' ? fecha : null,
