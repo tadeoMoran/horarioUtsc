@@ -467,16 +467,13 @@ const elementosDelDia = (dia, { compacta = false, excluir = [] } = {}) => {
 const renderizarLista = () => {
   const elementos = elementosDelDia(estado.dia);
   const sinClases = !delDia(estado.dia).length;
-  lista.replaceChildren(
-    sinClases
-      ? el(
-          'li',
-          { clase: 'text-secondary py-2' },
-          `No hay clases el ${DIAS[estado.dia].toLowerCase()}. Usa «Agregar clase» para empezar.`,
-        )
-      : null,
-    ...elementos.map((e) => e.nodo),
+  const aviso = el(
+    'li',
+    { clase: 'text-secondary py-2' },
+    `No hay clases el ${DIAS[estado.dia].toLowerCase()}. Usa «Agregar clase» para empezar.`,
   );
+  // replaceChildren convierte null en el texto «null»: el aviso solo entra si hace falta.
+  lista.replaceChildren(...(sinClases ? [aviso] : []), ...elementos.map((e) => e.nodo));
 };
 
 // Eje de tiempo de la semana: de la primera hora en punto a la última, con los tramos largos sin
