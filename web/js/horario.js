@@ -437,8 +437,14 @@ const tarjetaHueco = (hueco, compacta = false) =>
         'aria-label': `Agregar clase el ${DIAS[hueco.dia].toLowerCase()} de ${hueco.inicio} a ${hueco.fin}`,
         onclick: () => abrirFormulario(null, hueco),
       },
-      el('span', { clase: 'hu-hora' }, `Libre ${hueco.inicio} – ${hueco.fin}`),
-      el('span', { clase: 'hu-hueco__accion' }, icono('plus-lg'), ' Agregar aquí'),
+      compacta
+        ? el('span', { clase: 'hu-hora' }, icono('plus'), ` ${hueco.inicio} – ${hueco.fin}`)
+        : el('span', { clase: 'hu-hora' }, `Libre ${hueco.inicio} – ${hueco.fin}`),
+      el(
+        'span',
+        { clase: 'hu-hueco__accion' },
+        compacta ? 'Agregar clase' : [icono('plus-lg'), ' Agregar aquí'],
+      ),
     ),
   );
 

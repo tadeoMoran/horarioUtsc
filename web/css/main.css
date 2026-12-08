@@ -393,8 +393,29 @@
 
 /* Hueco de la vista semanal: una sola línea, alto proporcional como las clases */
 .hu-hueco-fila--compacta .hu-hueco {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0;
   padding: 0.125rem 0.5rem;
+  border-color: transparent;
   font-size: 0.75rem;
+}
+
+.hu-hueco-fila--compacta .hu-hueco__accion {
+  visibility: hidden;
+}
+
+/* El hueco solo se dibuja cuando se señala: la semana se lee por sus clases */
+.hu-hueco-fila--compacta .hu-hueco:hover,
+.hu-hueco-fila--compacta .hu-hueco:focus-visible {
+  border-color: var(--hu-carbon);
+  background: rgba(91, 63, 160, 0.06);
+}
+
+.hu-hueco-fila--compacta .hu-hueco:hover .hu-hueco__accion,
+.hu-hueco-fila--compacta .hu-hueco:focus-visible .hu-hueco__accion {
+  visibility: visible;
 }
 
 /* Mensajes flotantes: siempre a la vista, sin tapar toda la pantalla */
