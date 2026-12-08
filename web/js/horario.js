@@ -16,6 +16,10 @@ const semana = document.getElementById('horario-semana');
 const selectorDias = document.getElementById('horario-dias');
 const botonAgregar = document.getElementById('horario-agregar');
 const camposSoloEdicion = document.querySelectorAll('[data-solo-edicion]');
+const opcionCancelada = document.querySelector('#clase-estado option[value="cancelada"]');
+const errorInicio = document.getElementById('clase-inicio-error');
+const errorFin = document.getElementById('clase-fin-error');
+const HUECO_MINIMO = 10; // minutos: huecos más cortos son solo el cambio de salón.
 
 // `confirmando`: { id, accion: 'cancelar' | 'eliminar' } mientras una tarjeta pide confirmación.
 const estado = {
@@ -79,6 +83,61 @@ const pedirConfirmacion = (clase, accion) => {
   enfocar(clase.id, accion === 'cancelar' ? 'input' : '.btn-danger');
 };
 
+const opcionMenu = ({ icon, texto, etiqueta, peligro = false, alClic }) =>
+  el(
+    'li',
+    {},
+    el(
+      'button',
+      {
+        type: 'button',
+        clase: `dropdown-item${peligro ? ' text-danger' : ''}`,
+        'aria-label': etiqueta,
+        onclick: alClic,
+      },
+      icono(icon),
+      ` ${texto}`,
+    ),
+  );
+
+// Lo que avisa al grupo o no se puede deshacer va dentro de «Más», lejos del clic de paso.
+const menuMas = (clase, cancelada) =>
+  el(
+    'div',
+    { clase: 'dropdown' },
+    el(
+      'button',
+      {
+        type: 'button',
+        clase: 'btn btn-sm btn-outline-primary',
+        'data-bs-toggle': 'dropdown',
+        'aria-expanded': 'false',
+        'aria-label': `Más acciones para ${clase.materia}`,
+      },
+      icono('three-dots'),
+      ' Más',
+    ),
+    el(
+      'ul',
+      { clase: 'dropdown-menu dropdown-menu-end' },
+      cancelada
+        ? null
+        : opcionMenu({
+            icon: 'x-circle',
+            texto: 'Cancelar clase',
+            etiqueta: `Cancelar clase ${clase.materia}`,
+            alClic: () => pedirConfirmacion(clase, 'cancelar'),
+          }),
+      opcionMenu({
+        icon: 'trash',
+        texto: 'Eliminar',
+        etiqueta: `Eliminar ${clase.materia}`,
+        peligro: true,
+        alClic: () => pedirConfirmacion(clase, 'eliminar'),
+      }),
+    ),
+  );
+
 const accionesNormales = (clase) => {
   const cancelada = clase.estado === 'cancelada';
   return [
@@ -95,31 +154,16 @@ const accionesNormales = (clase) => {
           etiqueta: `Restablecer ${clase.materia}`,
           alClic: () => cambiarEstado(clase, { estado: 'normal' }),
         })
-      : botonAccion({
-          icon: 'x-circle',
-          texto: 'Cancelar clase',
-          etiqueta: `Cancelar clase ${clase.materia}`,
-          alClic: () => pedirConfirmacion(clase, 'cancelar'),
-        }),
-    botonAccion({
-      icon: 'trash',
-      texto: 'Eliminar',
-      etiqueta: `Eliminar ${clase.materia}`,
-      variante: 'outline-danger',
-      alClic: () => pedirConfirmacion(clase, 'eliminar'),
-    }),
+      : null,
+    menuMas(clase, cancelada),
   ];
 };
 
-// Al responder «No», el foco vuelve al botón que abrió la pregunta.
+// Al responder «No» (o con Esc), el foco vuelve al menú que abrió la pregunta.
 const cerrarConfirmacion = (clase) => {
-  const accion = estado.confirmando?.accion;
   estado.confirmando = null;
   renderizar();
-  enfocar(
-    clase.id,
-    accion === 'cancelar' ? '[aria-label^="Cancelar clase"]' : '[aria-label^="Eliminar"]',
-  );
+  enfocar(clase.id, '[aria-label^="Más acciones"]');
 };
 
 const botonNo = (clase) =>
@@ -246,7 +290,12 @@ const bloqueAulaOSello = (clase) => {
 const tarjetaClase = (clase, indice, delMismoDia) =>
   el(
     'li',
-    { clase: `hu-cupon hu-clase hu-clase--${clase.estado}`, 'data-clase-id': clase.id },
+    {
+      clase: `hu-cupon hu-clase hu-clase--${clase.estado}${
+        estado.editandoId === clase.id ? ' hu-clase--editando' : ''
+      }`,
+      'data-clase-id': clase.id,
+    },
     el(
       'div',
       { clase: 'hu-cupon__cabecera' },
@@ -316,6 +365,54 @@ const renderizarDias = () => {
   selectorDias.replaceChildren(fragmento);
 };
 
+const minutos = (hora) => {
+  const [h, m] = hora.split(':').map(Number);
+  return h * 60 + m;
+};
+
+// Horas libres entre dos clases del mismo día (las clases nunca se traslapan).
+const huecosDelDia = (clases) =>
+  clases.slice(1).flatMap((siguiente, i) => {
+    const anterior = clases[i];
+    const libre = minutos(siguiente.hora_inicio) - minutos(anterior.hora_fin);
+    return libre >= HUECO_MINIMO
+      ? [{ dia: siguiente.dia_semana, inicio: anterior.hora_fin, fin: siguiente.hora_inicio }]
+      : [];
+  });
+
+// Un hueco se puede llenar directo: abre «Agregar clase» con el día y las horas puestos.
+const tarjetaHueco = (hueco) =>
+  el(
+    'li',
+    { clase: 'hu-hueco-fila' },
+    el(
+      'button',
+      {
+        type: 'button',
+        clase: 'hu-hueco',
+        'aria-label': `Agregar clase el ${DIAS[hueco.dia].toLowerCase()} de ${hueco.inicio} a ${hueco.fin}`,
+        onclick: () => abrirFormulario(null, hueco),
+      },
+      el('span', { clase: 'hu-hora' }, `Libre ${hueco.inicio} – ${hueco.fin}`),
+      el('span', { clase: 'hu-hueco__accion' }, icono('plus-lg'), ' Agregar aquí'),
+    ),
+  );
+
+// Clases y huecos del día, en orden de hora.
+const elementosDelDia = (clases) => {
+  const huecos = huecosDelDia(clases);
+  return clases.flatMap((clase, i) => {
+    const tarjeta = tarjetaClase(clase, i, clases);
+    const hueco = huecos.find((h) => h.inicio === clase.hora_fin);
+    return hueco
+      ? [
+          { inicio: clase.hora_inicio, fin: clase.hora_fin, nodo: tarjeta },
+          { ...hueco, nodo: tarjetaHueco(hueco) },
+        ]
+      : [{ inicio: clase.hora_inicio, fin: clase.hora_fin, nodo: tarjeta }];
+  });
+};
+
 const renderizarLista = () => {
   const clases = delDia(estado.dia);
   if (!clases.length) {
@@ -328,11 +425,20 @@ const renderizarLista = () => {
     );
     return;
   }
-  lista.replaceChildren(...clases.map(tarjetaClase));
+  lista.replaceChildren(...elementosDelDia(clases).map((e) => e.nodo));
 };
 
-// En pantallas anchas se ve la semana completa en cinco columnas.
+// En pantallas anchas se ve la semana completa en cinco columnas, alineadas por hora: cada
+// fila es un tramo entre dos horas en que empieza o termina alguna clase de la semana, así que
+// las 08:40 del lunes quedan a la misma altura que las del viernes.
 const renderizarSemana = () => {
+  const horas = [
+    ...new Set(
+      DIAS_VISIBLES.flatMap((dia) => delDia(dia).flatMap((c) => [c.hora_inicio, c.hora_fin])),
+    ),
+  ].sort();
+  const fila = (hora) => horas.indexOf(hora) + 1;
+  semana.style.gridTemplateRows = `auto repeat(${Math.max(horas.length - 1, 1)}, auto)`;
   semana.replaceChildren(
     ...DIAS_VISIBLES.map((dia) => {
       const clases = delDia(dia);
@@ -349,10 +455,13 @@ const renderizarSemana = () => {
         clases.length
           ? el(
               'ul',
-              { clase: 'list-unstyled d-flex flex-column gap-2 mb-0' },
-              ...clases.map(tarjetaClase),
+              { clase: 'list-unstyled mb-0 hu-semana__clases' },
+              ...elementosDelDia(clases).map(({ inicio, fin, nodo }) => {
+                nodo.style.gridRow = `${fila(inicio)} / ${fila(fin)}`;
+                return nodo;
+              }),
             )
-          : el('p', { clase: 'small text-secondary' }, 'Sin clases'),
+          : el('p', { clase: 'small text-secondary hu-semana__vacio' }, 'Sin clases'),
       );
     }),
   );
@@ -393,16 +502,29 @@ const recargar = async () => {
 
 // ---------- formulario ----------
 
-function abrirFormulario(clase = null) {
+// `hueco` ({ dia, inicio, fin }) llena el día y las horas al agregar desde un hueco libre.
+function abrirFormulario(clase = null, hueco = null) {
   estado.editandoId = clase?.id ?? null;
   estado.confirmando = null;
   estado.formularioSucio = false;
   formulario.reset();
   formulario.classList.remove('was-validated');
-  tituloFormulario.textContent = clase ? 'Editar clase' : 'Agregar clase';
+  validarHoras();
+  tituloFormulario.textContent = clase
+    ? `Editar: ${clase.materia} (${DIAS[clase.dia_semana].toLowerCase()} ${clase.hora_inicio})`
+    : 'Agregar clase';
   camposSoloEdicion.forEach((campo) => campo.classList.toggle('d-none', !clase));
+  // Cancelar se hace con el botón de la tarjeta, que pregunta por cuánto tiempo y a quién avisa.
+  // «Cancelada» solo aparece para conservar ese estado al editar una clase ya cancelada.
+  const yaCancelada = clase?.estado === 'cancelada';
+  opcionCancelada.hidden = !yaCancelada;
+  opcionCancelada.disabled = !yaCancelada;
 
-  formulario.elements.dia_semana.value = String(clase?.dia_semana ?? estado.dia);
+  formulario.elements.dia_semana.value = String(clase?.dia_semana ?? hueco?.dia ?? estado.dia);
+  if (hueco) {
+    formulario.elements.hora_inicio.value = hueco.inicio;
+    formulario.elements.hora_fin.value = hueco.fin;
+  }
   if (clase) {
     formulario.elements.materia.value = clase.materia;
     formulario.elements.docente.value = clase.docente ?? '';
@@ -412,6 +534,8 @@ function abrirFormulario(clase = null) {
     formulario.elements.estado.value = clase.estado;
   }
   contenedorFormulario.classList.remove('d-none');
+  renderizar();
+  contenedorFormulario.scrollIntoView({ block: 'nearest' });
   formulario.elements.materia.focus();
 }
 
@@ -434,8 +558,39 @@ const valoresFormulario = () => {
   };
 };
 
+// Fin después del inicio y sin chocar con otra clase del mismo día. Se revisa aquí para
+// nombrar la clase con la que choca; la API vuelve a revisarlo al guardar.
+function validarHoras() {
+  const { hora_inicio: inicio, hora_fin: fin, dia_semana: dia } = formulario.elements;
+  inicio.setCustomValidity('');
+  fin.setCustomValidity('');
+  errorInicio.textContent = 'Indica la hora.';
+  errorFin.textContent = 'Indica la hora.';
+  if (!inicio.value || !fin.value) return;
+  if (fin.value <= inicio.value) {
+    fin.setCustomValidity('fin-antes');
+    errorFin.textContent = 'Debe ser después del inicio.';
+    return;
+  }
+  const choque = estado.clases.find(
+    (c) =>
+      c.dia_semana === Number(dia.value) &&
+      c.id !== estado.editandoId &&
+      c.hora_inicio < fin.value &&
+      inicio.value < c.hora_fin,
+  );
+  if (choque) {
+    const texto = `Choca con ${choque.materia} (${choque.hora_inicio} – ${choque.hora_fin}).`;
+    inicio.setCustomValidity(texto);
+    fin.setCustomValidity(texto);
+    errorInicio.textContent = texto;
+    errorFin.textContent = '';
+  }
+}
+
 const guardar = async (evento) => {
   evento.preventDefault();
+  validarHoras();
   formulario.classList.add('was-validated');
   if (!formulario.checkValidity()) return;
 
@@ -466,6 +621,8 @@ const guardar = async (evento) => {
     await recargar();
     enfocar(id);
   } catch (error) {
+    // Sin las palomitas verdes: el error de la API no es de un campo en particular.
+    formulario.classList.remove('was-validated');
     mostrarError(error);
   } finally {
     boton.disabled = false;
@@ -535,14 +692,28 @@ export const restaurarBorrador = () => {
 export const iniciarHorario = () => {
   estado.dia = diaDeHoy();
   botonAgregar.addEventListener('click', () => abrirFormulario());
-  document.getElementById('horario-cancelar').addEventListener('click', () => {
+  const botonCancelarFormulario = document.getElementById('horario-cancelar');
+  botonCancelarFormulario.addEventListener('click', () => {
     const editaba = cerrarFormulario();
+    renderizar();
     if (editaba) enfocar(editaba);
     else botonAgregar.focus();
   });
   formulario.addEventListener('submit', guardar);
   formulario.addEventListener('input', () => {
     estado.formularioSucio = true;
+    if (formulario.classList.contains('was-validated')) validarHoras();
+  });
+  // Esc cierra la confirmación abierta, o el formulario si no tiene nada escrito.
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key !== 'Escape' || evento.defaultPrevented) return;
+    if (estado.confirmando) {
+      const clase = estado.clases.find((c) => c.id === estado.confirmando.id);
+      if (clase) cerrarConfirmacion(clase);
+      return;
+    }
+    const enFormulario = contenedorFormulario.contains(document.activeElement);
+    if (enFormulario && !estado.formularioSucio) botonCancelarFormulario.click();
   });
   window.addEventListener(EVENTO_SESION_VENCIDA, guardarBorrador);
 };

@@ -21,6 +21,8 @@
   --bs-link-hover-color: var(--hu-tinta);
   --bs-link-hover-color-rgb: 11, 42, 91;
   --bs-secondary-color: var(--hu-gris-texto);
+  /* .text-secondary usa este RGB: el gris de Bootstrap (#6c757d) no llega a 4.5:1 sobre el fondo */
+  --bs-secondary-rgb: 74, 88, 120;
   --bs-border-color: var(--hu-borde);
   --bs-border-radius: 0.25rem;
   --bs-border-radius-sm: 0.125rem;
@@ -32,9 +34,33 @@
   color: #fff;
 }
 
-:focus-visible {
+:focus-visible,
+.btn:focus-visible,
+.nav-link:focus-visible,
+.dropdown-item:focus-visible,
+.form-check-input:focus-visible {
   outline: 3px solid var(--hu-carbon);
   outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Campos en blanco: con el fondo gris de la página parecían deshabilitados */
+.form-control,
+.form-select {
+  background-color: #fff;
+}
+
+/* Sin palomitas verdes al validar: solo se marca lo que hay que corregir */
+.was-validated .form-control:valid,
+.was-validated .form-select:valid {
+  border-color: var(--bs-border-color);
+  background-image: none;
+  padding-right: 0.75rem;
+}
+
+.was-validated .form-select:valid {
+  background-image: var(--bs-form-select-bg-img);
+  padding-right: 2.25rem;
 }
 
 .form-control:focus,
@@ -66,6 +92,15 @@
   --bs-btn-disabled-border-color: var(--hu-tinta);
 }
 
+.btn-outline-secondary {
+  --bs-btn-color: var(--hu-gris-texto);
+  --bs-btn-border-color: var(--hu-gris-texto);
+  --bs-btn-hover-bg: var(--hu-gris-texto);
+  --bs-btn-hover-border-color: var(--hu-gris-texto);
+  --bs-btn-active-bg: var(--hu-gris-texto);
+  --bs-btn-active-border-color: var(--hu-gris-texto);
+}
+
 .nav-pills {
   --bs-nav-pills-link-active-bg: var(--hu-tinta);
 }
@@ -95,7 +130,6 @@
   background: #fff;
   border: 1px solid var(--hu-borde);
   border-radius: var(--bs-border-radius);
-  overflow: hidden;
 }
 
 .hu-cupon__cabecera {
@@ -105,6 +139,7 @@
   gap: 0.5rem;
   min-height: 2rem;
   padding: 0.25rem 0.75rem;
+  border-radius: calc(var(--bs-border-radius) - 1px) calc(var(--bs-border-radius) - 1px) 0 0;
   background: var(--hu-tinta);
   color: #fff;
   font-size: 0.75rem;
@@ -195,6 +230,46 @@
   text-decoration: line-through;
 }
 
+/* La tarjeta que se está editando arriba, para no perder de vista cuál es */
+.hu-clase--editando {
+  border-color: var(--hu-carbon);
+  box-shadow: 0 0 0 2px var(--hu-carbon);
+}
+
+/* Talón del boleto: línea punteada que separa los datos de las acciones */
+.hu-clase__acciones {
+  margin-top: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 2px dashed var(--hu-borde);
+}
+
+/* Hora libre entre dos clases: se puede llenar directo */
+.hu-hueco {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  width: 100%;
+  height: 100%;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border: 2px dashed var(--hu-borde);
+  border-radius: var(--bs-border-radius);
+  color: var(--hu-gris-texto);
+  font-size: 0.875rem;
+  text-align: start;
+}
+
+.hu-hueco:hover {
+  border-color: var(--hu-carbon);
+  color: var(--hu-carbon);
+}
+
+.hu-hueco__accion {
+  font-weight: 600;
+}
+
 .hu-contador {
   font-variant-numeric: tabular-nums;
 }
@@ -213,7 +288,7 @@
 .hu-confirmacion {
   padding: 0.75rem;
   background: #f4f6fa;
-  border-left: 3px solid var(--hu-tinta);
+  border: 1px solid var(--hu-borde);
   border-radius: var(--bs-border-radius-sm);
 }
 
@@ -222,11 +297,27 @@
   padding: 0;
 }
 
-/* Semana completa en pantallas anchas: una columna por día */
+/* Semana completa en pantallas anchas: una columna por día y una fila por tramo de horas
+   (las filas las arma horario.js), con subgrid para que cada día comparta las mismas filas. */
 .hu-semana {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.75rem;
-  align-items: start;
+}
+
+.hu-semana__dia {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+}
+
+.hu-semana__clases {
+  display: grid;
+  grid-row: 2 / -1;
+  grid-template-rows: subgrid;
+}
+
+.hu-semana__vacio {
+  grid-row: 2;
 }
 
 /* Mensajes flotantes: siempre a la vista, sin tapar toda la pantalla */
@@ -239,22 +330,30 @@
   text-align: end;
 }
 
-/* En la cuadrícula semanal las columnas son angostas: aula a la izquierda y botones en
-   dos columnas (Editar | Eliminar arriba, Cancelar o Restablecer a todo lo ancho). */
+/* En la cuadrícula semanal las columnas son angostas: el aula va a la izquierda */
 .hu-semana .hu-clase__aula {
   text-align: start;
 }
 
-.hu-semana .hu-clase__acciones {
-  display: grid !important;
-  grid-template-columns: 1fr 1fr;
-}
+/* En pantallas táctiles los controles miden al menos 44 px */
+@media (max-width: 991.98px) {
+  .hu-clase__acciones .btn,
+  .hu-confirmacion .btn,
+  .hu-clase .dropdown-item,
+  .hu-hueco {
+    min-height: 44px;
+  }
 
-.hu-semana .hu-clase__acciones > .btn:nth-child(2) {
-  grid-column: 1 / -1;
-  order: 3;
-}
+  .hu-confirmacion .form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+  }
 
-.hu-semana .hu-clase__acciones > .hu-confirmacion {
-  grid-column: 1 / -1;
+  .hu-confirmacion .form-check-input {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-top: 0;
+  }
 }

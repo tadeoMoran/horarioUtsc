@@ -184,14 +184,6 @@
                     maxlength="120"
                   />
                 </div>
-                <div class="col-12 col-md-6 d-none" data-solo-edicion>
-                  <label for="clase-estado" class="form-label">Estado</label>
-                  <select id="clase-estado" name="estado" class="form-select">
-                    <option value="normal">Normal</option>
-                    <option value="aula_cambiada">Aula cambiada</option>
-                    <option value="cancelada">Cancelada</option>
-                  </select>
-                </div>
                 <div class="col-12 col-md-4">
                   <label for="clase-dia" class="form-label">Día</label>
                   <select id="clase-dia" name="dia_semana" class="form-select" required>
@@ -211,12 +203,12 @@
                     class="form-control"
                     required
                   />
-                  <div class="invalid-feedback">Indica la hora.</div>
+                  <div id="clase-inicio-error" class="invalid-feedback">Indica la hora.</div>
                 </div>
                 <div class="col-6 col-md-2">
                   <label for="clase-fin" class="form-label">Fin</label>
                   <input type="time" id="clase-fin" name="hora_fin" class="form-control" required />
-                  <div class="invalid-feedback">Indica la hora.</div>
+                  <div id="clase-fin-error" class="invalid-feedback">Indica la hora.</div>
                 </div>
                 <div class="col-12 col-md-4">
                   <label for="clase-aula" class="form-label">Aula</label>
@@ -229,6 +221,17 @@
                     required
                   />
                   <div class="invalid-feedback">Escribe el aula.</div>
+                </div>
+                <div class="col-12 col-md-6 d-none" data-solo-edicion>
+                  <label for="clase-estado" class="form-label">Estado</label>
+                  <select id="clase-estado" name="estado" class="form-select">
+                    <option value="normal">Normal</option>
+                    <option value="aula_cambiada">Aula cambiada</option>
+                    <option value="cancelada">Cancelada</option>
+                  </select>
+                  <div class="form-text">
+                    Para cancelar una clase usa «Más» → «Cancelar clase» en su tarjeta.
+                  </div>
                 </div>
               </div>
               <p class="form-text mt-3 mb-0">
