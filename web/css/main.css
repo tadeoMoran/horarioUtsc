@@ -321,6 +321,21 @@
   right: 0;
 }
 
+/* Las clases van sobre los huecos: si una clase muy corta crece más que su tramo, tapa el hueco
+   de después y no al revés. El hueco llena todo su tramo. */
+.hu-semana__clases > .hu-cupon {
+  z-index: 1;
+}
+
+.hu-semana__clases > .hu-hueco-fila {
+  display: flex;
+  flex-direction: column;
+}
+
+.hu-semana__clases > .hu-hueco-fila > .hu-hueco {
+  flex: 1 1 auto;
+}
+
 /* La tarjeta en uso (confirmación abierta, menú o foco) puede crecer más que su tramo: queda
    encima de la siguiente, con sombra para que se lea como superpuesta. */
 .hu-semana__clases > li:focus-within,
@@ -355,11 +370,6 @@
 
 .hu-semana__sin-clases {
   grid-column: 1 / -1;
-}
-
-.hu-semana__vacio {
-  position: absolute;
-  top: 0;
 }
 
 /* Tarjeta compacta: materia en dos líneas como máximo (el nombre completo va en el title) */

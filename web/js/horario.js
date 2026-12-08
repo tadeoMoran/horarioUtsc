@@ -393,15 +393,36 @@ const minutos = (hora) => {
   return h * 60 + m;
 };
 
-// Horas libres entre dos clases del mismo día (las clases nunca se traslapan).
-const huecosDelDia = (clases) =>
-  clases.slice(1).flatMap((siguiente, i) => {
-    const anterior = clases[i];
-    const libre = minutos(siguiente.hora_inicio) - minutos(anterior.hora_fin);
-    return libre >= HUECO_MINIMO
-      ? [{ dia: siguiente.dia_semana, inicio: anterior.hora_fin, fin: siguiente.hora_inicio }]
-      : [];
-  });
+// Jornada de la semana: de la hora en punto en que empieza la primera clase a la hora en punto
+// en que termina la última, en minutos. null si el grupo no tiene clases.
+const jornadaSemana = () => {
+  const todas = DIAS_VISIBLES.flatMap(delDia);
+  if (!todas.length) return null;
+  return [
+    Math.floor(Math.min(...todas.map((c) => minutos(c.hora_inicio))) / 60) * 60,
+    Math.ceil(Math.max(...todas.map((c) => minutos(c.hora_fin))) / 60) * 60,
+  ];
+};
+
+// Horas libres del día dentro de la jornada: antes de la primera clase, entre clases y después
+// de la última (las clases nunca se traslapan). `excluir` son tramos [desde, hasta] que no
+// cuentan como libres, como las franjas comprimidas de la vista semanal.
+const huecosDelDia = (dia, clases, jornada, excluir = []) => {
+  if (!jornada) return [];
+  const ocupados = [
+    ...clases.map((c) => [minutos(c.hora_inicio), minutos(c.hora_fin)]),
+    ...excluir,
+  ].sort((a, b) => a[0] - b[0]);
+  const huecos = [];
+  let desde = jornada[0];
+  for (const [inicio, fin] of [...ocupados, [jornada[1], jornada[1]]]) {
+    if (inicio - desde >= HUECO_MINIMO) {
+      huecos.push({ dia, inicio: textoHora(desde), fin: textoHora(inicio) });
+    }
+    desde = Math.max(desde, fin);
+  }
+  return huecos;
+};
 
 // Un hueco se puede llenar directo: abre «Agregar clase» con el día y las horas puestos.
 const tarjetaHueco = (hueco, compacta = false) =>
@@ -422,33 +443,34 @@ const tarjetaHueco = (hueco, compacta = false) =>
   );
 
 // Clases y huecos del día, en orden de hora.
-const elementosDelDia = (clases, compacta = false) => {
-  const huecos = huecosDelDia(clases);
-  return clases.flatMap((clase, i) => {
-    const tarjeta = tarjetaClase(clase, i, clases, compacta);
-    const hueco = huecos.find((h) => h.inicio === clase.hora_fin);
-    return hueco
-      ? [
-          { inicio: clase.hora_inicio, fin: clase.hora_fin, nodo: tarjeta },
-          { ...hueco, nodo: tarjetaHueco(hueco, compacta) },
-        ]
-      : [{ inicio: clase.hora_inicio, fin: clase.hora_fin, nodo: tarjeta }];
-  });
+const elementosDelDia = (dia, { compacta = false, excluir = [] } = {}) => {
+  const clases = delDia(dia);
+  return [
+    ...clases.map((clase, i) => ({
+      inicio: clase.hora_inicio,
+      fin: clase.hora_fin,
+      nodo: tarjetaClase(clase, i, clases, compacta),
+    })),
+    ...huecosDelDia(dia, clases, jornadaSemana(), excluir).map((hueco) => ({
+      ...hueco,
+      nodo: tarjetaHueco(hueco, compacta),
+    })),
+  ].sort((a, b) => a.inicio.localeCompare(b.inicio));
 };
 
 const renderizarLista = () => {
-  const clases = delDia(estado.dia);
-  if (!clases.length) {
-    lista.replaceChildren(
-      el(
-        'li',
-        { clase: 'text-secondary py-4' },
-        `No hay clases el ${DIAS[estado.dia].toLowerCase()}. Usa «Agregar clase» para empezar.`,
-      ),
-    );
-    return;
-  }
-  lista.replaceChildren(...elementosDelDia(clases).map((e) => e.nodo));
+  const elementos = elementosDelDia(estado.dia);
+  const sinClases = !delDia(estado.dia).length;
+  lista.replaceChildren(
+    sinClases
+      ? el(
+          'li',
+          { clase: 'text-secondary py-2' },
+          `No hay clases el ${DIAS[estado.dia].toLowerCase()}. Usa «Agregar clase» para empezar.`,
+        )
+      : null,
+    ...elementos.map((e) => e.nodo),
+  );
 };
 
 // Eje de tiempo de la semana: de la primera hora en punto a la última, con los tramos largos sin
@@ -545,9 +567,6 @@ const renderizarSemana = () => {
     nodo.style.height = `${alto}px`;
     return nodo;
   };
-  // Un hueco que cae en una franja comprimida ya lo dice la franja («Sin clases …»).
-  const fueraDeDescanso = ({ inicio, fin }) =>
-    !eje.descansos.some(([desde, hasta]) => minutos(inicio) < hasta && minutos(fin) > desde);
   const columnaHoras = el(
     'div',
     { clase: 'hu-semana__dia', 'aria-hidden': 'true' },
@@ -574,18 +593,17 @@ const renderizarSemana = () => {
         ),
         cuerpo(
           fondoDia(eje),
-          clases.length
-            ? el(
-                'ul',
-                { clase: 'list-unstyled mb-0 hu-semana__clases' },
-                ...elementosDelDia(clases, true)
-                  .filter((e) => e.nodo.dataset.claseId || fueraDeDescanso(e))
-                  .map(({ inicio, fin, nodo }) => {
-                    const arriba = eje.y(minutos(inicio)) + SEPARACION / 2;
-                    return posicionar(nodo, arriba, eje.y(minutos(fin)) - arriba - SEPARACION / 2);
-                  }),
-              )
-            : el('p', { clase: 'small text-secondary hu-semana__vacio' }, 'Sin clases'),
+          el(
+            'ul',
+            { clase: 'list-unstyled mb-0 hu-semana__clases' },
+            // Las franjas comprimidas ya dicen «Sin clases …»: ahí no se ofrece agregar.
+            ...elementosDelDia(dia, { compacta: true, excluir: eje.descansos }).map(
+              ({ inicio, fin, nodo }) => {
+                const arriba = eje.y(minutos(inicio)) + SEPARACION / 2;
+                return posicionar(nodo, arriba, eje.y(minutos(fin)) - arriba - SEPARACION / 2);
+              },
+            ),
+          ),
         ),
       );
     }),
